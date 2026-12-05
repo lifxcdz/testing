@@ -1,0 +1,63 @@
+rules_version = '2';
+
+// =====================================================================
+// WebControl - Firestore Security Rules
+//
+// Prinsip: SEMUA penulisan dan semua pembacaan data sensitif dilakukan
+// lewat backend (Firebase Admin SDK, yang tidak terkena rules ini).
+// Klien (browser) tidak pernah menulis langsung ke Firestore.
+//
+// Rules di bawah hanya mengizinkan anggota sebuah website MEMBACA data
+// statistik miliknya sendiri. Koleksi yang berisi rahasia ditolak total.
+// =====================================================================
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+
+    function isMember(siteId) {
+      return signedIn()
+        && request.auth.uid in get(/databases/$(database)/documents/sites/$(siteId)).data.memberUids;
+    }
+
+    // Profil: pengguna hanya boleh membaca dokumennya sendiri, tanpa tulis.
+    // (Secret TOTP terenkripsi ada di field server-only; backend tidak
+    //  mengembalikannya ke klien, dan klien tidak membaca langsung.)
+    match /users/{uid} {
+      allow read: if false;
+      allow write: if false;
+      match /{document=**} { allow read, write: if false; }
+    }
+
+    // Dokumen website + data turunannya: baca untuk anggota, tulis tidak boleh.
+    match /sites/{siteId} {
+      allow read: if isMember(siteId);
+      allow write: if false;
+
+      match /daily/{d}        { allow read: if isMember(siteId); allow write: if false; }
+      match /errorGroups/{d}  { allow read: if isMember(siteId); allow write: if false; }
+      match /errorLog/{d}     { allow read: if isMember(siteId); allow write: if false; }
+      match /backups/{d}      { allow read: if isMember(siteId); allow write: if false; }
+      match /checks/{d}       { allow read: if isMember(siteId); allow write: if false; }
+      match /activity/{d}     { allow read: if isMember(siteId); allow write: if false; }
+
+      // Data internal: tidak pernah boleh diakses klien.
+      match /live/{d}         { allow read, write: if false; }
+      match /visitorDays/{d}  { allow read, write: if false; }
+      match /fileVersions/{d} { allow read, write: if false; }
+      match /jobs/{d}         { allow read, write: if false; }
+    }
+
+    // Secret Key website (terenkripsi), sesi, API key, thread AI: TOLAK TOTAL.
+    match /siteSecrets/{id} { allow read, write: if false; }
+    match /sessions/{id}    { allow read, write: if false; }
+    match /apiKeys/{id}     { allow read, write: if false; }
+    match /aiThreads/{id}   { allow read, write: if false; }
+    match /counters/{id}    { allow read, write: if false; }
+
+    // Selain yang tercantum di atas: tolak.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
