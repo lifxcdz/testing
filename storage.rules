@@ -1,0 +1,16 @@
+rules_version = '2';
+
+// =====================================================================
+// WebControl - Firebase Storage Rules
+//
+// Bucket sepenuhnya privat. Semua unggah/unduh (backup, versi file,
+// berkas sementara) terjadi lewat signed URL berumur pendek yang dibuat
+// backend setelah otorisasi. Klien tidak punya akses langsung.
+// =====================================================================
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}
